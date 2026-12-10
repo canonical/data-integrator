@@ -1,6 +1,15 @@
 summary: test_mlflow.py
 environment:
   TEST_MODULE: test_mlflow.py
+prepare: |
+  # MLflow requires Istio in ambient mode, which in turn requires Cilium (the CNI of Canonical K8s)
+  # not to load-balance Pods' traffic to Services at the socket level, hiding it from Istio, and
+  # not to remove the configuration of Istio's CNI plugin, as per
+  # https://docs.cilium.io/en/stable/network/servicemesh/istio/
+  kubectl -n kube-system patch configmap cilium-config --type merge \
+    --patch '{"data": {"bpf-lb-sock-hostns-only": "true", "cni-exclusive": "false"}}'
+  kubectl -n kube-system rollout restart daemonset cilium
+  kubectl -n kube-system rollout status daemonset cilium --timeout=10m
 execute: |
   tox run -e integration -- "tests/integration/$TEST_MODULE" --controller "$CONTROLLER_NAME" --model testing
 variants:
